@@ -12,7 +12,7 @@ twincut puts the reference and your remake side by side and checks them frame by
 
 ## Try it in one minute
 
-You need Python 3.9+ and `ffmpeg` on your PATH.
+You need Python 3.10+ and `ffmpeg` on your PATH.
 
 ```bash
 pip install git+https://github.com/moyeaseen00/twincut
