@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+# outputs
+twincut_*/
+*.mp4
+*.mov
+*.wav
+*.mp3
+*.npy
+# models and secrets
+*.onnx
+*.pth
+*.safetensors
+.env
+*.key
