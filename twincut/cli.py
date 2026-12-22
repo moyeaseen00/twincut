@@ -52,6 +52,29 @@ def main(argv=None):
     c = fs.add_parser("jitter", help="does the face shake more than in the source video?")
     c.add_argument("ours"); c.add_argument("source")
 
+    c = sub.add_parser("framing", help="camera framing, reference vs remake, at every sampled moment (SIFT)")
+    c.add_argument("reference"); c.add_argument("remake"); c.add_argument("--step", type=int, default=1, help="check every STEP-th reference frame (default: every frame)")
+    c.add_argument("--json", help="write every sample here")
+
+    c = sub.add_parser("stills", help="before you pay for a generation: are the keyframe stills framed exactly like the reference frame?")
+    c.add_argument("reference_frame"); c.add_argument("stills", nargs="+")
+    c.add_argument("--no-aligned", action="store_true", help="do not write NAME_aligned.png copies")
+
+    c = sub.add_parser("dedup", help="drop repeated frames (24 fps padded to 30) and save the unique frames")
+    c.add_argument("video"); c.add_argument("-o", "--out", default="twincut_dedup")
+
+    c = sub.add_parser("pose", help="same ACTION as the reference? pose shape per frame (needs the [pose] extra)")
+    c.add_argument("reference"); c.add_argument("remake"); c.add_argument("-o", "--out", default="twincut_pose")
+    c.add_argument("--ang", type=float, default=40.0, help="median limb-angle difference that counts as a different pose")
+
+    c = sub.add_parser("lipsync", help="does a lip-synced face look real or pasted? compared with a real clip (needs the [pose] extra)")
+    c.add_argument("video"); c.add_argument("--real", required=True, help="a real clip of the same person talking")
+    c.add_argument("--skip", type=float, default=0.0, help="ignore the first SKIP seconds of VIDEO (e.g. a real intro)")
+
+    c = sub.add_parser("body", help="full-body swap: does the new person keep their own build, not the reference actor's? (needs [pose])")
+    c.add_argument("remake"); c.add_argument("reference"); c.add_argument("--person", required=True, help="approved photo of YOUR person (face + shoulders)")
+    c.add_argument("--step", type=int, default=6)
+
     c = sub.add_parser("greenkey", help="key a green-screen clip into RGBA PNG frames")
     c.add_argument("video"); c.add_argument("-o", "--out", default="keyed")
 
@@ -98,6 +121,45 @@ def main(argv=None):
             r = faces.jitter(a.ours, a.source)
             _print(r)
             sys.exit(1 if r["shaking_frames"] else 0)
+    elif a.cmd == "framing":
+        from .camera import framing
+        from .media import analysis_size, probe
+        r = framing(a.reference, a.remake, analysis_size(probe(a.reference)), a.step)
+        if a.json:
+            json.dump(r, open(a.json, "w"), indent=1)
+        r.pop("samples")
+        _print(r)
+        sys.exit(1 if r["differs_runs"] else 0)
+    elif a.cmd == "stills":
+        from .camera import stills
+        rows = stills(a.reference_frame, a.stills, not a.no_aligned)
+        for r in rows:
+            print(f'  {r["status"]:<4}  {r["still"]}  ' + (r.get("reason") or
+                  f'scale {r["scale"]:.3f}  shift {r["shift_px_at_720"]} px  rot {r["rot_deg"]} deg  ({r["inliers"]} matches)'))
+        sys.exit(1 if any(r["status"] != "PASS" for r in rows) else 0)
+    elif a.cmd == "dedup":
+        from .dedup import run
+        _print(run(a.video, a.out))
+    elif a.cmd == "pose":
+        from .pose import run
+        r = run(a.reference, a.remake, a.out, a.ang)
+        r.pop("per_frame")
+        _print(r)
+        sys.exit(1 if r["fail_runs"] else 0)
+    elif a.cmd == "lipsync":
+        from .lipsync import check
+        r = check(a.video, a.real, a.skip)
+        for c in r["checks"]:
+            print(f'  {c["status"]:<4}  {c["check"]:<26}  {c["value"]}   ({c["rule"]})')
+        if r["not_measured"]:
+            print(f'  not measured (no face found often enough): {r["not_measured"]}')
+        sys.exit(0 if r["ok"] else 1)
+    elif a.cmd == "body":
+        from .body import run
+        r = run(a.remake, a.reference, a.person, a.step)
+        r.pop("per_frame")
+        _print(r)
+        sys.exit(1 if r["look_at_frames"] else 0)
     elif a.cmd == "greenkey":
         from .greenkey import key_video
         print(f"keyed {key_video(a.video, a.out)} frames -> {a.out}/")

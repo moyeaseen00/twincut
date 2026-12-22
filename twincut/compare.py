@@ -124,7 +124,11 @@ def cuts(tl, fps):
     if len(d) < 3:
         return []
     thr = max(10.0, np.median(d) + 6 * (np.median(np.abs(d - np.median(d))) * 1.4826 + 1e-6))
-    idx = [int(i) for i in np.where(d > thr)[0] if i < len(d) - 2]
+    n = len(d)
+    idx = [int(i) for i in np.where(d > thr)[0] if i < n - 2]
+    # In a fast-moving clip the global threshold can rise above the real cuts. A cut is also a one-frame spike:
+    # over 20 and over 3x both neighbours (motion never jumps like that for a single frame).
+    idx = sorted(set(idx) | {i for i in range(1, n - 2) if d[i] > 20 and d[i] > 3 * max(d[i - 1], d[i + 1], 1.0)})
     keep = []
     for i in idx:
         if not keep or i - keep[-1] > 0.3 * fps:
@@ -300,6 +304,9 @@ def compare(ref, ours, out="twincut_report", progress=print):
     ea, eb = expression_activity(tr), expression_activity(to)
     weak = [k for k in ea if k in eb and ea[k] >= 6 and eb[k] < 0.5 * ea[k]]
     hr, ho = headcount(tr), headcount(to)
+    progress("camera framing (SIFT, every 3rd frame) ...")
+    from .camera import framing as camera_framing
+    cf = camera_framing(ref, ours, size, caption_rows=rows)
     progress("drift and side-by-side video ...")
     worst, curve = drift(pa, pb)
     sbs = os.path.join(out, "side_by_side.mp4")
@@ -331,9 +338,18 @@ def compare(ref, ours, out="twincut_report", progress=print):
         add(f"Look: {k}", "PASS" if v["ok"] else "FAIL", f"{v['ratio']}x reference", v["fix"])
     fr = framing(tr, to, size)
     if fr["per_sample"]:
-        add("Framing", "PASS" if not fr["check_by_eye_at_seconds"] else "CHECK",
+        add("Face framing", "PASS" if not fr["check_by_eye_at_seconds"] else "CHECK",
             "matches" if not fr["check_by_eye_at_seconds"] else f"look at {fr['check_by_eye_at_seconds'][:10]} s",
             "face size within 0.85-1.18x, position within 8%")
+    if cf["measured"]:
+        runs = [f'{r["start"]:.2f}-{r["end"]:.2f}s (scale up to {r["worst_scale"]:.2f}x'
+                + (f', shift up to {r["worst_shift_pct"]}% of the width' if r["worst_shift_pct"] >= 0.5 else "") + ")"
+                for r in cf["differs_runs"]]
+        add("Camera framing", "FAIL" if runs else "PASS",
+            "; ".join(runs[:5]) if runs else f'{cf["measured"]} moments match' + (f'; single-moment spikes at {cf["spikes"][:10]} s' if cf["spikes"] else ""),
+            "same zoom and position as the reference at every moment (scale within 3%, shift within 5.5% of the width)")
+    else:
+        add("Camera framing", "INFO", "not measurable (too little matching detail)", "check the framing by eye")
     if ea:
         tot = round(sum(eb.get(k, 0) for k in ea) / max(1e-6, sum(ea.values())), 2)
         add("Reaction size", "PASS" if not weak else "FAIL",
@@ -348,7 +364,7 @@ def compare(ref, ours, out="twincut_report", progress=print):
         "a remake that is much steadier than a handheld reference looks AI")
 
     rep = dict(ref=ref, ours=ours, ref_info=ri, ours_info=oi, checks=checks, cuts=cut_rows, extra_cuts=extra_cuts,
-               audio_offset_s=aoff, look=lk, framing=fr, expression=dict(ref=ea, ours=eb, under_half=weak),
+               audio_offset_s=aoff, look=lk, framing=fr, camera_framing=cf, expression=dict(ref=ea, ours=eb, under_half=weak),
                headcount=dict(ref=hr, ours=ho), worst_moments=worst, drift_curve=curve,
                side_by_side=os.path.basename(sbs))
     import json

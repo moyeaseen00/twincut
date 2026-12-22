@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "twincut"
-version = "0.1.0"
+version = "0.2.0"
 description = "Check an AI remake against its reference video, frame by frame: cuts, sync, loudness, look, framing and timing."
 readme = "README.md"
 license = {text = "MIT"}
@@ -27,6 +27,7 @@ classifiers = [
 [project.optional-dependencies]
 ocr = ["rapidocr-onnxruntime"]
 sounds = ["torch", "transformers"]
+pose = ["mediapipe>=0.10.14"]
 dev = ["pytest", "pyflakes"]
 
 [project.scripts]

@@ -2,7 +2,8 @@
 Nothing is downloaded and no real person is shown: both clips are drawn in code.
 
 Mistakes planted in the remake: the cut is 0.2 s late, colours are 30% more saturated, the picture is
-over-sharpened, and the sound is 80 ms late. The report should catch every one of them.
+over-sharpened, the sound is 80 ms late, and around 4-5 s the camera drifts 10% tighter (the kind of
+framing drift an AI video model adds on its own). The report should catch every one of them.
 """
 import os
 import subprocess
@@ -24,6 +25,7 @@ def _frame(t, cut_at, remake):
         cx, cy = W * (0.7 - 0.3 * ((t - cut_at) / (DUR - cut_at))), H * 0.62
         col = (80, 200, 90)
     f = f.astype(np.uint8)
+    _room(f, 1 if t < cut_at else 2)
     rng = np.random.default_rng(int(t * FPS))
     f = cv2.add(f, rng.integers(0, 8, f.shape, dtype=np.uint8))      # a little sensor grain
     cv2.circle(f, (int(cx), int(cy)), 90, col, -1, cv2.LINE_AA)
@@ -33,12 +35,32 @@ def _frame(t, cut_at, remake):
         x = (W - size[0]) // 2
         cv2.putText(f, txt, (x, y), cv2.FONT_HERSHEY_DUPLEX, 1.25, (0, 0, 0), 9, cv2.LINE_AA)
         cv2.putText(f, txt, (x, y), cv2.FONT_HERSHEY_DUPLEX, 1.25, (255, 255, 255), 3, cv2.LINE_AA)
+    if remake and 3.7 < t < 5.3:       # framing drift: eases in to 10% tighter, holds 4.0-5.0 s, eases out
+        k = min(1.0, (t - 3.7) / 0.3, (5.3 - t) / 0.3)
+        z = 1 + 0.1 * k
+        f = cv2.warpAffine(f, np.float32([[z, 0, (1 - z) * W / 2], [0, z, (1 - z) * H / 2]]), (W, H), borderMode=cv2.BORDER_REFLECT)
     if remake:
         lab = cv2.cvtColor(f, cv2.COLOR_BGR2LAB).astype(np.float32)      # more colour, same brightness
         lab[..., 1:] = np.clip(128 + (lab[..., 1:] - 128) * 1.35, 0, 255)
         f = cv2.cvtColor(lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
-        f = cv2.addWeighted(f, 1.8, cv2.GaussianBlur(f, (0, 0), 1.0), -0.8, 0)  # over-sharpened
+        f = cv2.addWeighted(f, 1.4, cv2.GaussianBlur(f, (0, 0), 1.0), -0.4, 0)  # over-sharpened
     return f
+
+
+def _room(f, shot):
+    """Things that stay put on the walls (picture frames, a shelf, tiles), so the camera framing can be measured
+    the way it is on real footage."""
+    rng = np.random.default_rng(10 + shot)
+    for _ in range(14):
+        x, y = int(rng.integers(20, W - 160)), int(rng.integers(330, int(H * 0.75)))
+        w, h = int(rng.integers(50, 140)), int(rng.integers(40, 120))
+        g, tint = int(rng.integers(80, 180)), int(rng.integers(-18, 18))
+        col = (g + tint, g, g - tint)                    # mostly neutral: the planted saturation boost stays a colour change
+        cv2.rectangle(f, (x, y), (x + w, y + h), col, -1)
+        cv2.rectangle(f, (x, y), (x + w, y + h), tuple(max(0, c - 45) for c in col), 3)
+        cv2.line(f, (x + 6, y + h // 2), (x + w - 6, y + h // 3), tuple(min(255, c + 45) for c in col), 2)
+    for k in range(9):                                  # a row of tiles along the floor line
+        cv2.rectangle(f, (40 + 72 * k, int(H * 0.86)), (96 + 72 * k, int(H * 0.86) + 50), (90 + 15 * k, 70, 160 - 12 * k), -1)
 
 
 def _audio(delay):

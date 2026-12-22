@@ -18,6 +18,11 @@ MODELS = {
         "https://huggingface.co/opencv/face_detection_yunet/resolve/main/face_detection_yunet_2023mar.onnx",
     "face_recognition_sface_2021dec.onnx":
         "https://huggingface.co/opencv/face_recognition_sface/resolve/main/face_recognition_sface_2021dec.onnx",
+    # MediaPipe models for `twincut pose` and `twincut lipsync` (Apache-2.0)
+    "pose_landmarker_full.task":
+        "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task",
+    "face_landmarker.task":
+        "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
 }
 
 
